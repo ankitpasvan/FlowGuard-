@@ -1,0 +1,19 @@
+{
+  "name": "flowguard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "FlowGuard - Intelligent API Traffic Management and Protection Platform",
+  "scripts": {
+    "dev:gateway": "npm --prefix backend run dev:gateway",
+    "dev:control-plane": "npm --prefix backend run dev:control-plane",
+    "dev:sample-backend": "npm --prefix backend run dev:sample-backend",
+    "dev:worker": "npm --prefix backend run dev:worker",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "test:backend": "npm --prefix backend test",
+    "build:frontend": "npm --prefix frontend run build"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
