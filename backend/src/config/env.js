@@ -9,16 +9,27 @@ const envSchema = z.object({
   CONTROL_PLANE_PORT: z.coerce.number().int().positive().default(4001),
   SAMPLE_BACKEND_PORT: z.coerce.number().int().positive().default(4002),
   FRONTEND_URL: z.string().url().default('http://localhost:5173'),
-  MONGODB_URI: z.string().min(1).default('mongodb://localhost:27018/flowguard'),
+  MONGODB_URI: z.string().min(1).default('mongodb://localhost:27017/flowguard'),
+  MONGODB_TEST_URI: z.string().min(1).default('mongodb://localhost:27017/flowguard_test'),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   KAFKA_BROKERS: z.string().min(1).default('localhost:9092'),
   LOG_LEVEL: z.string().default('info'),
+  JWT_SECRET: z.string().min(16).default('dev-only-flowguard-secret-change-me'),
+  JWT_EXPIRES_IN: z.string().default('7d'),
 });
 
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
   console.error('Invalid environment configuration:', parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+if (
+  parsed.data.NODE_ENV === 'production' &&
+  parsed.data.JWT_SECRET === 'dev-only-flowguard-secret-change-me'
+) {
+  console.error('JWT_SECRET must be set to a strong secret in production');
   process.exit(1);
 }
 

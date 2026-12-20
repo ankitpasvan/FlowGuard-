@@ -1,5 +1,11 @@
+import { connectDB } from '../config/db.js';
 import { env } from '../config/env.js';
+import { seedPlans } from '../modules/plans/plan.service.js';
 import { app, log } from './app.js';
+
+await connectDB();
+await seedPlans();
+log.info('Subscription plans ready');
 
 const port = env.CONTROL_PLANE_PORT;
 
