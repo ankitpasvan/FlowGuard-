@@ -1,4 +1,8 @@
 import { AppError } from '../../common/errors/AppError.js';
+import { Plan } from '../plans/plan.model.js';
+import { Policy, policyToPlain } from '../policies/policy.model.js';
+import { Tenant } from '../tenants/tenant.model.js';
+import { planDefaultPolicy, resolvePolicy } from '../../rate-limit-core/policyEngine.js';
 import { Route } from './route.model.js';
 import { Service } from './service.model.js';
 
@@ -96,17 +100,47 @@ export async function deleteRoute(tenantId, routeId) {
 /**
  * Snapshot consumed by gateway instances. Gateway never queries MongoDB;
  * it caches this snapshot in memory and refreshes it periodically.
- * In Phase 5 the same snapshot will also be published through Redis.
+ * Each route carries its resolved rate-limit policy
+ * (route policy > tenant policy > plan default).
+ * API-key policy is resolved at verify time and overrides this.
  */
 export async function buildRouteSnapshot() {
   const routes = await Route.find({ status: 'active' }).populate(
     'service',
     'name baseUrl status timeoutMs tenant',
   );
+  const activeRoutes = routes.filter(
+    (route) => route.service && route.service.status === 'active',
+  );
 
-  return routes
-    .filter((route) => route.service && route.service.status === 'active')
-    .map((route) => ({
+  const tenantIds = [...new Set(activeRoutes.map((route) => route.tenant.toString()))];
+  const tenants = await Tenant.find({ _id: { $in: tenantIds } });
+  const plans = await Plan.find();
+  const policies = await Policy.find({ tenant: { $in: tenantIds }, status: 'active' });
+
+  const planBySlug = new Map(plans.map((plan) => [plan.slug, plan]));
+  const tenantById = new Map(tenants.map((tenant) => [tenant._id.toString(), tenant]));
+
+  return activeRoutes.map((route) => {
+    const tenant = tenantById.get(route.tenant.toString());
+    const plan = tenant ? planBySlug.get(tenant.plan) : null;
+    const routePolicy = policies.find(
+      (policy) =>
+        policy.scopeType === 'route' && policy.scopeId === route._id.toString(),
+    );
+    const tenantPolicy = policies.find(
+      (policy) =>
+        policy.scopeType === 'tenant' &&
+        policy.tenant.toString() === route.tenant.toString(),
+    );
+
+    const { policy, source } = resolvePolicy({
+      routePolicy: policyToPlain(routePolicy),
+      tenantPolicy: policyToPlain(tenantPolicy),
+      planPolicy: plan ? planDefaultPolicy(plan) : null,
+    });
+
+    return {
       routeId: route._id.toString(),
       tenantId: route.tenant.toString(),
       serviceId: route.service._id.toString(),
@@ -117,5 +151,9 @@ export async function buildRouteSnapshot() {
       pathPrefix: route.pathPrefix,
       methods: route.methods,
       stripPrefix: route.stripPrefix,
-    }));
+      policy,
+      policySource: source,
+      monthlyQuota: plan ? plan.monthlyQuota : null,
+    };
+  });
 }

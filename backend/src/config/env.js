@@ -20,6 +20,7 @@ const envSchema = z.object({
   INTERNAL_API_TOKEN: z.string().min(16).default('dev-only-internal-token-change-me'),
   GATEWAY_SNAPSHOT_REFRESH_MS: z.coerce.number().int().positive().default(15000),
   GATEWAY_API_KEY_CACHE_MS: z.coerce.number().int().positive().default(60000),
+  RATE_LIMIT_FAIL_MODE: z.enum(['open', 'closed']).default('open'),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -13,7 +13,7 @@
     "start:control-plane": "node src/control-plane/server.js",
     "start:sample-backend": "node src/sample-backend/server.js",
     "start:worker": "node src/analytics-worker/index.js",
-    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --forceExit",
     "lint": "eslint src tests",
     "seed:plans": "node src/scripts/seedPlans.js",
     "benchmark:rate-limit": "node src/rate-limit-core/benchmark.js"
@@ -27,6 +27,7 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "helmet": "^9.0.0",
+    "ioredis": "^6.2.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.6",
     "pino": "^10.4.0",

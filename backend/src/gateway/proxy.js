@@ -29,7 +29,7 @@ export function buildUpstreamUrl(route, originalUrl) {
   return base;
 }
 
-export function proxyRequest(req, res, route, tenantId) {
+export function proxyRequest(req, res, route, tenantId, extraResponseHeaders = {}) {
   const upstreamUrl = buildUpstreamUrl(route, req.originalUrl);
   const transport = upstreamUrl.protocol === 'https:' ? https : http;
 
@@ -63,6 +63,7 @@ export function proxyRequest(req, res, route, tenantId) {
       }
       responseHeaders['x-request-id'] = req.id;
       responseHeaders['x-flowguard-route'] = route.name;
+      Object.assign(responseHeaders, extraResponseHeaders);
 
       res.writeHead(upstreamResponse.statusCode || 502, responseHeaders);
       upstreamResponse.pipe(res);
