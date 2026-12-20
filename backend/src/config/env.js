@@ -16,6 +16,10 @@ const envSchema = z.object({
   LOG_LEVEL: z.string().default('info'),
   JWT_SECRET: z.string().min(16).default('dev-only-flowguard-secret-change-me'),
   JWT_EXPIRES_IN: z.string().default('7d'),
+  CONTROL_PLANE_URL: z.string().url().default('http://localhost:4001'),
+  INTERNAL_API_TOKEN: z.string().min(16).default('dev-only-internal-token-change-me'),
+  GATEWAY_SNAPSHOT_REFRESH_MS: z.coerce.number().int().positive().default(15000),
+  GATEWAY_API_KEY_CACHE_MS: z.coerce.number().int().positive().default(60000),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -25,12 +29,15 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-if (
-  parsed.data.NODE_ENV === 'production' &&
-  parsed.data.JWT_SECRET === 'dev-only-flowguard-secret-change-me'
-) {
-  console.error('JWT_SECRET must be set to a strong secret in production');
-  process.exit(1);
+if (parsed.data.NODE_ENV === 'production') {
+  if (parsed.data.JWT_SECRET === 'dev-only-flowguard-secret-change-me') {
+    console.error('JWT_SECRET must be set to a strong secret in production');
+    process.exit(1);
+  }
+  if (parsed.data.INTERNAL_API_TOKEN === 'dev-only-internal-token-change-me') {
+    console.error('INTERNAL_API_TOKEN must be set to a strong secret in production');
+    process.exit(1);
+  }
 }
 
 export const env = parsed.data;

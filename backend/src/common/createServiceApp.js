@@ -8,14 +8,17 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { notFound } from './middleware/notFound.js';
 import { requestId } from './middleware/requestId.js';
 
-export function createServiceApp(service) {
+export function createServiceApp(service, options = {}) {
+  const { parseJson = true, rootInfo = true, phase = 3 } = options;
   const app = express();
   const log = createServiceLogger(service);
 
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(cors({ origin: env.FRONTEND_URL }));
-  app.use(express.json({ limit: '1mb' }));
+  if (parseJson) {
+    app.use(express.json({ limit: '1mb' }));
+  }
   app.use(requestId);
   app.use((req, res, next) => {
     req.log = log.child({ requestId: req.id });
@@ -23,7 +26,7 @@ export function createServiceApp(service) {
     next();
   });
 
-  app.use(createHealthRouter(service));
+  app.use(createHealthRouter(service, { phase, rootInfo }));
 
   return { app, log };
 }

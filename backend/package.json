@@ -15,7 +15,8 @@
     "start:worker": "node src/analytics-worker/index.js",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand",
     "lint": "eslint src tests",
-    "seed:plans": "node src/scripts/seedPlans.js"
+    "seed:plans": "node src/scripts/seedPlans.js",
+    "benchmark:rate-limit": "node src/rate-limit-core/benchmark.js"
   },
   "engines": {
     "node": ">=20"

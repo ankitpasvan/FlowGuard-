@@ -3,7 +3,7 @@ import { app as gatewayApp } from '../src/gateway/app.js';
 import { app as controlPlaneApp } from '../src/control-plane/app.js';
 import { app as sampleBackendApp } from '../src/sample-backend/app.js';
 
-describe('Phase 1 health endpoints', () => {
+describe('Health endpoints', () => {
   test.each([
     ['gateway', gatewayApp],
     ['control-plane', controlPlaneApp],
@@ -15,11 +15,19 @@ describe('Phase 1 health endpoints', () => {
     expect(response.body.success).toBe(true);
     expect(response.body.service).toBe(service);
     expect(response.body.status).toBe('ok');
-    expect(response.body.phase).toBe(1);
+    expect(response.body.phase).toBe(3);
   });
 
-  test('unknown route returns structured 404', async () => {
+  test('gateway requires api key for proxied routes', async () => {
     const response = await request(gatewayApp).get('/does-not-exist');
+
+    expect(response.status).toBe(401);
+    expect(response.body.success).toBe(false);
+    expect(response.body.error.code).toBe('API_KEY_REQUIRED');
+  });
+
+  test('unknown control-plane route returns structured 404', async () => {
+    const response = await request(controlPlaneApp).get('/does-not-exist');
 
     expect(response.status).toBe(404);
     expect(response.body.success).toBe(false);
