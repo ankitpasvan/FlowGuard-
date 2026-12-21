@@ -4,7 +4,9 @@ import { AppError } from '../common/errors/AppError.js';
 import { env } from '../config/env.js';
 import { rateLimitHeaders } from '../rate-limit-core/policyEngine.js';
 import { RedisRateLimiter } from '../rate-limit-core/redisLimiter.js';
+import { AbuseTracker } from './abuseTracker.js';
 import { ApiKeyVerifier } from './apiKeyVerifier.js';
+import { getClientIp } from './clientIp.js';
 import { proxyRequest } from './proxy.js';
 import { getRedisClient } from './redisClient.js';
 import { SnapshotStore } from './snapshotStore.js';
@@ -13,6 +15,13 @@ export function createGatewayApp(options = {}) {
   const controlPlaneUrl = options.controlPlaneUrl || env.CONTROL_PLANE_URL;
   const internalToken = options.internalToken || env.INTERNAL_API_TOKEN;
   const failMode = options.rateLimitFailMode || env.RATE_LIMIT_FAIL_MODE;
+  const trustedProxyHops = options.trustedProxyHops ?? env.TRUST_PROXY_HOPS;
+  const abuseConfig = options.abuseConfig || {
+    windowMs: env.ABUSE_WINDOW_MS,
+    invalidKeyThreshold: env.ABUSE_INVALID_KEY_THRESHOLD,
+    rateViolationThreshold: env.ABUSE_RATE_VIOLATION_THRESHOLD,
+    blockTtlMs: env.ABUSE_BLOCK_TTL_MS,
+  };
 
   const { app, log } = createServiceApp('gateway', {
     parseJson: false,
@@ -29,9 +38,29 @@ export function createGatewayApp(options = {}) {
   // Lazy Redis: client tabhi banta hai jab pehli request aaye.
   // Isse tests aur health checks bina Redis connection ke chal sakte hain.
   let redis = options.redisClient || null;
-  function getRateLimiter() {
+  function getRedis() {
     if (!redis) redis = getRedisClient(log);
-    return new RedisRateLimiter(redis);
+    return redis;
+  }
+  function getRateLimiter() {
+    return new RedisRateLimiter(getRedis());
+  }
+  function getAbuseTracker() {
+    return new AbuseTracker(getRedis(), abuseConfig);
+  }
+  async function sendAudit(entry) {
+    try {
+      await fetch(`${controlPlaneUrl}/internal/audit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-token': internalToken,
+        },
+        body: JSON.stringify(entry),
+      });
+    } catch {
+      // Audit delivery failure must never break traffic.
+    }
   }
 
   app.get('/gateway/status', (req, res) => {
@@ -48,6 +77,20 @@ export function createGatewayApp(options = {}) {
 
   app.use(
     asyncHandler(async (req, res) => {
+      const clientIp = getClientIp(req, trustedProxyHops);
+
+      // Global auto-block (invalid key abuse) sabse pehle check hota hai.
+      try {
+        const abuse = getAbuseTracker();
+        await getRateLimiter().ensureConnected();
+        if (await abuse.isGloballyBlocked(clientIp)) {
+          throw new AppError('Your IP has been blocked', 403, 'IP_BLOCKED');
+        }
+      } catch (error) {
+        if (error instanceof AppError) throw error;
+        req.log.error({ err: error }, 'Abuse check unavailable, continuing');
+      }
+
       const apiKey = req.headers['x-api-key'];
       if (!apiKey) {
         throw new AppError('API key is required', 401, 'API_KEY_REQUIRED');
@@ -55,7 +98,33 @@ export function createGatewayApp(options = {}) {
 
       const verified = await apiKeyVerifier.verify(String(apiKey));
       if (!verified) {
+        try {
+          const blocked = await getAbuseTracker().recordInvalidKeyAttempt(clientIp);
+          if (blocked) {
+            req.log.warn({ clientIp }, 'IP auto-blocked for invalid API key abuse');
+            sendAudit({
+              action: 'ip_block.auto_global',
+              ip: clientIp,
+              metadata: { reason: 'invalid-api-key-abuse' },
+            });
+          }
+        } catch (error) {
+          req.log.error({ err: error }, 'Abuse recording failed');
+        }
         throw new AppError('Invalid API key', 401, 'INVALID_API_KEY');
+      }
+
+      // Manual tenant block (snapshot) + auto tenant block (Redis).
+      if (snapshotStore.isIpBlocked(verified.tenantId, clientIp)) {
+        throw new AppError('Your IP has been blocked', 403, 'IP_BLOCKED');
+      }
+      try {
+        if (await getAbuseTracker().isTenantBlocked(verified.tenantId, clientIp)) {
+          throw new AppError('Your IP has been blocked', 403, 'IP_BLOCKED');
+        }
+      } catch (error) {
+        if (error instanceof AppError) throw error;
+        req.log.error({ err: error }, 'Tenant block check unavailable, continuing');
       }
 
       const pathname = new URL(req.originalUrl, 'http://gateway.local').pathname;
@@ -77,6 +146,26 @@ export function createGatewayApp(options = {}) {
 
           if (!decision.allowed) {
             res.set(decisionHeaders);
+            try {
+              const blocked = await getAbuseTracker().recordRateLimitViolation(
+                verified.tenantId,
+                clientIp,
+              );
+              if (blocked) {
+                req.log.warn(
+                  { clientIp, tenantId: verified.tenantId },
+                  'IP auto-blocked for rate limit abuse',
+                );
+                sendAudit({
+                  tenantId: verified.tenantId,
+                  action: 'ip_block.auto_tenant',
+                  ip: clientIp,
+                  metadata: { reason: 'rate-limit-abuse' },
+                });
+              }
+            } catch (error) {
+              req.log.error({ err: error }, 'Abuse recording failed');
+            }
             throw new AppError(
               'Rate limit exceeded. Try again later.',
               429,

@@ -4,6 +4,7 @@ export class SnapshotStore {
     this.internalToken = internalToken;
     this.log = log;
     this.routes = [];
+    this.ipBlocks = [];
     this.generatedAt = null;
     this.lastRefreshError = null;
   }
@@ -20,6 +21,7 @@ export class SnapshotStore {
 
       const body = await response.json();
       this.routes = body.data.routes || [];
+      this.ipBlocks = body.data.ipBlocks || [];
       this.generatedAt = body.data.generatedAt;
       this.lastRefreshError = null;
       this.log.info({ routeCount: this.routes.length }, 'Route snapshot refreshed');
@@ -29,6 +31,12 @@ export class SnapshotStore {
       this.log.error({ err: error }, 'Route snapshot refresh failed; keeping previous snapshot');
       return this.routes;
     }
+  }
+
+  isIpBlocked(tenantId, ip) {
+    return this.ipBlocks.some(
+      (block) => block.tenantId === tenantId && block.ip === ip,
+    );
   }
 
   matchRoute(tenantId, method, pathname) {

@@ -7,6 +7,8 @@ import { verifyApiKey } from '../apiKeys/apiKey.service.js';
 import { Plan } from '../plans/plan.model.js';
 import { Policy, policyToPlain } from '../policies/policy.model.js';
 import { Tenant } from '../tenants/tenant.model.js';
+import { writeAudit } from '../audit/auditLog.model.js';
+import { listActiveIpBlocks } from '../ipBlocks/ipBlock.service.js';
 import { buildRouteSnapshot } from '../registry/registry.service.js';
 
 const router = Router();
@@ -32,10 +34,21 @@ router.use(requireInternalToken);
 router.get(
   '/route-snapshot',
   asyncHandler(async (req, res) => {
-    const routes = await buildRouteSnapshot();
+    const [routes, blocks] = await Promise.all([
+      buildRouteSnapshot(),
+      listActiveIpBlocks(),
+    ]);
     res.status(200).json({
       success: true,
-      data: { routes, generatedAt: new Date().toISOString() },
+      data: {
+        routes,
+        ipBlocks: blocks.map((block) => ({
+          tenantId: block.tenant.toString(),
+          ip: block.ip,
+          expiresAt: block.expiresAt,
+        })),
+        generatedAt: new Date().toISOString(),
+      },
     });
   }),
 );
@@ -69,6 +82,22 @@ router.post(
         monthlyQuota: plan ? plan.monthlyQuota : null,
       },
     });
+  }),
+);
+
+router.post(
+  '/audit',
+  requireInternalToken,
+  asyncHandler(async (req, res) => {
+    await writeAudit({
+      tenant: req.body.tenantId || null,
+      action: req.body.action,
+      targetType: req.body.targetType || null,
+      targetId: req.body.targetId || null,
+      ip: req.body.ip || null,
+      metadata: req.body.metadata || {},
+    });
+    res.status(201).json({ success: true });
   }),
 );
 

@@ -9,7 +9,7 @@ import { notFound } from './middleware/notFound.js';
 import { requestId } from './middleware/requestId.js';
 
 export function createServiceApp(service, options = {}) {
-  const { parseJson = true, rootInfo = true, phase = 5 } = options;
+  const { parseJson = true, rootInfo = true, phase = 6 } = options;
   const app = express();
   const log = createServiceLogger(service);
 

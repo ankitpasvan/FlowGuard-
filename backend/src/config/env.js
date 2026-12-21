@@ -21,6 +21,11 @@ const envSchema = z.object({
   GATEWAY_SNAPSHOT_REFRESH_MS: z.coerce.number().int().positive().default(15000),
   GATEWAY_API_KEY_CACHE_MS: z.coerce.number().int().positive().default(60000),
   RATE_LIMIT_FAIL_MODE: z.enum(['open', 'closed']).default('open'),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+  ABUSE_WINDOW_MS: z.coerce.number().int().positive().default(300000),
+  ABUSE_INVALID_KEY_THRESHOLD: z.coerce.number().int().positive().default(20),
+  ABUSE_RATE_VIOLATION_THRESHOLD: z.coerce.number().int().positive().default(50),
+  ABUSE_BLOCK_TTL_MS: z.coerce.number().int().positive().default(900000),
 });
 
 const parsed = envSchema.safeParse(process.env);
