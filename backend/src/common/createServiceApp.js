@@ -10,7 +10,7 @@ import { metricsHandler, metricsMiddleware } from './metrics.js';
 import { requestId } from './middleware/requestId.js';
 
 export function createServiceApp(service, options = {}) {
-  const { parseJson = true, rootInfo = true, phase = 9 } = options;
+  const { parseJson = true, rootInfo = true, phase = 10 } = options;
   const app = express();
   const log = createServiceLogger(service);
 

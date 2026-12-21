@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const createPolicySchema = z
   .object({
     scopeType: z.enum(['tenant', 'route', 'apiKey']),
-    scopeId: z.string().min(1).optional(),
+    scopeId: z.string().min(1).nullable().optional(),
     algorithm: z.enum(['token-bucket', 'fixed-window', 'sliding-window', 'leaky-bucket']),
     limit: z.number().int().min(1),
     windowMs: z.number().int().min(100),
