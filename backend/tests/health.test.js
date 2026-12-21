@@ -15,7 +15,7 @@ describe('Health endpoints', () => {
     expect(response.body.success).toBe(true);
     expect(response.body.service).toBe(service);
     expect(response.body.status).toBe('ok');
-    expect(response.body.phase).toBe(7);
+    expect(response.body.phase).toBe(9);
   });
 
   test('gateway requires api key for proxied routes', async () => {

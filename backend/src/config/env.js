@@ -26,6 +26,10 @@ const envSchema = z.object({
   ABUSE_INVALID_KEY_THRESHOLD: z.coerce.number().int().positive().default(20),
   ABUSE_RATE_VIOLATION_THRESHOLD: z.coerce.number().int().positive().default(50),
   ABUSE_BLOCK_TTL_MS: z.coerce.number().int().positive().default(900000),
+  CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().positive().default(5),
+  CIRCUIT_RESET_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
+  ADAPTIVE_HIGH_LATENCY_MS: z.coerce.number().int().positive().default(500),
+  ADAPTIVE_CRITICAL_LATENCY_MS: z.coerce.number().int().positive().default(1500),
 });
 
 const parsed = envSchema.safeParse(process.env);

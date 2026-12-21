@@ -1,12 +1,15 @@
 import { createServiceApp, finalizeServiceApp } from '../common/createServiceApp.js';
 import { asyncHandler } from '../common/utils/asyncHandler.js';
 import { AppError } from '../common/errors/AppError.js';
+import { circuitOpenTotal, ipBlockedTotal, rateLimitedTotal } from '../common/metrics.js';
 import { env } from '../config/env.js';
 import { rateLimitHeaders } from '../rate-limit-core/policyEngine.js';
 import { RedisRateLimiter } from '../rate-limit-core/redisLimiter.js';
 import { randomUUID } from 'node:crypto';
 import { AbuseTracker } from './abuseTracker.js';
+import { AdaptiveLimiter } from './adaptiveLimiter.js';
 import { AnalyticsProducer } from './analyticsProducer.js';
+import { CircuitBreaker } from './circuitBreaker.js';
 import { ApiKeyVerifier } from './apiKeyVerifier.js';
 import { getClientIp } from './clientIp.js';
 import { proxyRequest } from './proxy.js';
@@ -50,6 +53,37 @@ export function createGatewayApp(options = {}) {
   function getAbuseTracker() {
     return new AbuseTracker(getRedis(), abuseConfig);
   }
+  const circuitBreakers = new Map();
+  const adaptiveLimiters = new Map();
+  function getCircuitBreaker(serviceId) {
+    if (!circuitBreakers.has(serviceId)) {
+      circuitBreakers.set(
+        serviceId,
+        new CircuitBreaker(
+          options.circuitBreakerConfig || {
+            failureThreshold: env.CIRCUIT_FAILURE_THRESHOLD,
+            resetTimeoutMs: env.CIRCUIT_RESET_TIMEOUT_MS,
+          },
+        ),
+      );
+    }
+    return circuitBreakers.get(serviceId);
+  }
+  function getAdaptiveLimiter(serviceId) {
+    if (!adaptiveLimiters.has(serviceId)) {
+      adaptiveLimiters.set(
+        serviceId,
+        new AdaptiveLimiter(
+          options.adaptiveConfig || {
+            highLatencyMs: env.ADAPTIVE_HIGH_LATENCY_MS,
+            criticalLatencyMs: env.ADAPTIVE_CRITICAL_LATENCY_MS,
+          },
+        ),
+      );
+    }
+    return adaptiveLimiters.get(serviceId);
+  }
+
   const analyticsProducer =
     options.analyticsProducer || new AnalyticsProducer({ log });
   function publishTrafficEvent(fields) {
@@ -82,6 +116,12 @@ export function createGatewayApp(options = {}) {
       snapshotGeneratedAt: snapshotStore.generatedAt,
       lastRefreshError: snapshotStore.lastRefreshError,
       rateLimitFailMode: failMode,
+      circuits: Object.fromEntries(
+        [...circuitBreakers.entries()].map(([id, breaker]) => [id, breaker.snapshot()]),
+      ),
+      adaptive: Object.fromEntries(
+        [...adaptiveLimiters.entries()].map(([id, limiter]) => [id, limiter.snapshot()]),
+      ),
       requestId: req.id,
     });
   });
@@ -96,6 +136,7 @@ export function createGatewayApp(options = {}) {
         const abuse = getAbuseTracker();
         await getRateLimiter().ensureConnected();
         if (await abuse.isGloballyBlocked(clientIp)) {
+          ipBlockedTotal.inc();
           throw new AppError('Your IP has been blocked', 403, 'IP_BLOCKED');
         }
       } catch (error) {
@@ -138,10 +179,12 @@ export function createGatewayApp(options = {}) {
           latencyMs: Date.now() - startedAt,
           ip: clientIp,
         });
-        throw new AppError('Your IP has been blocked', 403, 'IP_BLOCKED');
+        ipBlockedTotal.inc();
+          throw new AppError('Your IP has been blocked', 403, 'IP_BLOCKED');
       }
       try {
         if (await getAbuseTracker().isTenantBlocked(verified.tenantId, clientIp)) {
+          ipBlockedTotal.inc();
           throw new AppError('Your IP has been blocked', 403, 'IP_BLOCKED');
         }
       } catch (error) {
@@ -156,15 +199,41 @@ export function createGatewayApp(options = {}) {
         throw new AppError('No route matched this request', 404, 'ROUTE_NOT_FOUND');
       }
 
+      const breaker = getCircuitBreaker(route.serviceId);
+      if (!breaker.canRequest()) {
+        res.set('Retry-After', String(Math.ceil(breaker.retryAfterMs() / 1000)));
+        publishTrafficEvent({
+          tenantId: verified.tenantId,
+          apiKeyId: verified.apiKeyId,
+          routeId: route.routeId,
+          routeName: route.name,
+          method: req.method,
+          path: pathname,
+          statusCode: 503,
+          latencyMs: Date.now() - startedAt,
+          ip: clientIp,
+        });
+        circuitOpenTotal.inc();
+        throw new AppError(
+          'Backend service is temporarily unavailable (circuit open)',
+          503,
+          'CIRCUIT_OPEN',
+        );
+      }
+      const adaptive = getAdaptiveLimiter(route.serviceId);
+
       // Policy precedence: API key policy overrides route/tenant/plan policy.
-      const policy = verified.apiKeyPolicy || route.policy;
+      const basePolicy = verified.apiKeyPolicy || route.policy;
+      const policy = basePolicy
+        ? { ...basePolicy, limit: adaptive.effectiveLimit(basePolicy.limit) }
+        : basePolicy;
       const identityKey = `${verified.tenantId}:${verified.apiKeyId}:${route.routeId}`;
-      let decisionHeaders = {};
+      let decisionHeaders = { 'X-FlowGuard-Adaptive-State': adaptive.state };
 
       try {
         if (policy) {
           const decision = await getRateLimiter().check(policy, identityKey);
-          decisionHeaders = rateLimitHeaders(decision);
+          decisionHeaders = { ...decisionHeaders, ...rateLimitHeaders(decision) };
 
           if (!decision.allowed) {
             res.set(decisionHeaders);
@@ -199,6 +268,7 @@ export function createGatewayApp(options = {}) {
               latencyMs: Date.now() - startedAt,
               ip: clientIp,
             });
+            rateLimitedTotal.inc();
             throw new AppError(
               'Rate limit exceeded. Try again later.',
               429,
@@ -215,6 +285,7 @@ export function createGatewayApp(options = {}) {
           );
           if (!quota.allowed) {
             res.set(rateLimitHeaders(quota));
+            rateLimitedTotal.inc();
             throw new AppError(
               'Monthly quota exceeded for this plan.',
               429,
@@ -251,6 +322,10 @@ export function createGatewayApp(options = {}) {
       );
 
       proxyRequest(req, res, route, verified.tenantId, decisionHeaders, (statusCode) => {
+        const latencyMs = Date.now() - startedAt;
+        if (statusCode >= 500) breaker.recordFailure();
+        else breaker.recordSuccess();
+        adaptive.record(latencyMs, statusCode >= 500);
         publishTrafficEvent({
           tenantId: verified.tenantId,
           apiKeyId: verified.apiKeyId,
@@ -259,7 +334,7 @@ export function createGatewayApp(options = {}) {
           method: req.method,
           path: pathname,
           statusCode,
-          latencyMs: Date.now() - startedAt,
+          latencyMs,
           ip: clientIp,
         });
       });

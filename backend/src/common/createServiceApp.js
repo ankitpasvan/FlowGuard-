@@ -6,10 +6,11 @@ import { createHealthRouter } from './createHealthRouter.js';
 import { createServiceLogger } from './logger.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFound } from './middleware/notFound.js';
+import { metricsHandler, metricsMiddleware } from './metrics.js';
 import { requestId } from './middleware/requestId.js';
 
 export function createServiceApp(service, options = {}) {
-  const { parseJson = true, rootInfo = true, phase = 7 } = options;
+  const { parseJson = true, rootInfo = true, phase = 9 } = options;
   const app = express();
   const log = createServiceLogger(service);
 
@@ -26,6 +27,8 @@ export function createServiceApp(service, options = {}) {
     next();
   });
 
+  app.use(metricsMiddleware(service));
+  app.get('/metrics', metricsHandler());
   app.use(createHealthRouter(service, { phase, rootInfo }));
 
   return { app, log };

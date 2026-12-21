@@ -15,9 +15,14 @@ const server = app.listen(port, () => {
 });
 
 function shutdown(signal) {
-  log.info({ signal }, 'Shutting down');
+  log.info({ signal }, 'Shutting down gracefully');
   clearInterval(refreshTimer);
-  server.close(() => process.exit(0));
+  server.close(() => {
+    log.info('Gateway closed, all connections drained');
+    process.exit(0);
+  });
+  // Agar connections 10 second me drain na hon to force exit.
+  setTimeout(() => process.exit(1), 10000).unref();
 }
 
 process.on('SIGINT', () => shutdown('SIGINT'));
