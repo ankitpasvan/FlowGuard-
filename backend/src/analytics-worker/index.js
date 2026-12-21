@@ -1,27 +1,72 @@
-import { createServiceLogger } from '../common/logger.js';
+import { Kafka } from 'kafkajs';
+import { connectDB } from '../config/db.js';
+import { env } from '../config/env.js';
+import { logger } from '../common/logger.js';
+import { processTrafficEvent } from '../modules/analytics/processEvent.js';
+import { DLQ_TOPIC, TRAFFIC_TOPIC } from '../gateway/analyticsProducer.js';
 
-const log = createServiceLogger('analytics-worker');
+const log = logger.child({ service: 'analytics-worker' });
 
-export function startWorker() {
-  log.info('Analytics worker Phase 1 skeleton started');
-  log.info('Kafka consumer will be implemented in Phase 7');
+async function start() {
+  await connectDB();
+  log.info('Analytics worker connected to MongoDB');
 
-  const heartbeat = setInterval(() => {
-    log.debug('Analytics worker heartbeat');
-  }, 30000);
+  const kafka = new Kafka({
+    clientId: 'flowguard-analytics-worker',
+    brokers: env.KAFKA_BROKERS.split(','),
+  });
 
-  function shutdown(signal) {
-    log.info({ signal }, 'Analytics worker shutting down');
-    clearInterval(heartbeat);
-    process.exit(0);
-  }
+  const admin = kafka.admin();
+  await admin.connect();
+  await admin.createTopics({
+    topics: [
+      { topic: TRAFFIC_TOPIC, numPartitions: 3, replicationFactor: 1 },
+      { topic: DLQ_TOPIC, numPartitions: 1, replicationFactor: 1 },
+    ],
+  });
+  await admin.disconnect();
+  log.info('Kafka topics ready');
 
-  process.on('SIGINT', () => shutdown('SIGINT'));
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  const producer = kafka.producer();
+  await producer.connect();
 
-  return heartbeat;
+  const consumer = kafka.consumer({ groupId: 'flowguard-analytics' });
+  await consumer.connect();
+  await consumer.subscribe({ topic: TRAFFIC_TOPIC, fromBeginning: false });
+  log.info('Analytics worker consuming traffic events');
+
+  await consumer.run({
+    eachMessage: async ({ message }) => {
+      const raw = message.value?.toString();
+      try {
+        const event = JSON.parse(raw);
+        const result = await processTrafficEvent(event);
+        log.info(
+          { eventId: event.eventId, duplicate: result.duplicate },
+          'Traffic event processed',
+        );
+      } catch (error) {
+        // Kharab event poori pipeline nahi rokega: DLQ me bhej do,
+        // baad me inspect karke fix kar sakte hain.
+        log.error({ err: error }, 'Traffic event failed, sending to DLQ');
+        await producer.send({
+          topic: DLQ_TOPIC,
+          messages: [
+            {
+              value: JSON.stringify({
+                raw,
+                error: error.message,
+                failedAt: new Date().toISOString(),
+              }),
+            },
+          ],
+        });
+      }
+    },
+  });
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  startWorker();
-}
+start().catch((error) => {
+  log.error({ err: error }, 'Analytics worker failed to start');
+  process.exit(1);
+});

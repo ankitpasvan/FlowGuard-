@@ -29,7 +29,7 @@ export function buildUpstreamUrl(route, originalUrl) {
   return base;
 }
 
-export function proxyRequest(req, res, route, tenantId, extraResponseHeaders = {}) {
+export function proxyRequest(req, res, route, tenantId, extraResponseHeaders = {}, onComplete) {
   const upstreamUrl = buildUpstreamUrl(route, req.originalUrl);
   const transport = upstreamUrl.protocol === 'https:' ? https : http;
 
@@ -67,6 +67,7 @@ export function proxyRequest(req, res, route, tenantId, extraResponseHeaders = {
 
       res.writeHead(upstreamResponse.statusCode || 502, responseHeaders);
       upstreamResponse.pipe(res);
+      res.on('finish', () => onComplete?.(upstreamResponse.statusCode || 502));
     },
   );
 
@@ -81,6 +82,7 @@ export function proxyRequest(req, res, route, tenantId, extraResponseHeaders = {
     }
 
     const isTimeout = error.message === 'UPSTREAM_TIMEOUT';
+    onComplete?.(isTimeout ? 504 : 502);
     res.status(isTimeout ? 504 : 502).json({
       success: false,
       error: {

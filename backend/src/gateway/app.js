@@ -4,7 +4,9 @@ import { AppError } from '../common/errors/AppError.js';
 import { env } from '../config/env.js';
 import { rateLimitHeaders } from '../rate-limit-core/policyEngine.js';
 import { RedisRateLimiter } from '../rate-limit-core/redisLimiter.js';
+import { randomUUID } from 'node:crypto';
 import { AbuseTracker } from './abuseTracker.js';
+import { AnalyticsProducer } from './analyticsProducer.js';
 import { ApiKeyVerifier } from './apiKeyVerifier.js';
 import { getClientIp } from './clientIp.js';
 import { proxyRequest } from './proxy.js';
@@ -48,6 +50,15 @@ export function createGatewayApp(options = {}) {
   function getAbuseTracker() {
     return new AbuseTracker(getRedis(), abuseConfig);
   }
+  const analyticsProducer =
+    options.analyticsProducer || new AnalyticsProducer({ log });
+  function publishTrafficEvent(fields) {
+    analyticsProducer.publish({
+      eventId: randomUUID(),
+      timestamp: new Date().toISOString(),
+      ...fields,
+    });
+  }
   async function sendAudit(entry) {
     try {
       await fetch(`${controlPlaneUrl}/internal/audit`, {
@@ -77,6 +88,7 @@ export function createGatewayApp(options = {}) {
 
   app.use(
     asyncHandler(async (req, res) => {
+      const startedAt = Date.now();
       const clientIp = getClientIp(req, trustedProxyHops);
 
       // Global auto-block (invalid key abuse) sabse pehle check hota hai.
@@ -116,6 +128,16 @@ export function createGatewayApp(options = {}) {
 
       // Manual tenant block (snapshot) + auto tenant block (Redis).
       if (snapshotStore.isIpBlocked(verified.tenantId, clientIp)) {
+        publishTrafficEvent({
+          tenantId: verified.tenantId,
+          apiKeyId: verified.apiKeyId,
+          routeId: 'blocked',
+          method: req.method,
+          path: req.originalUrl,
+          statusCode: 403,
+          latencyMs: Date.now() - startedAt,
+          ip: clientIp,
+        });
         throw new AppError('Your IP has been blocked', 403, 'IP_BLOCKED');
       }
       try {
@@ -166,6 +188,17 @@ export function createGatewayApp(options = {}) {
             } catch (error) {
               req.log.error({ err: error }, 'Abuse recording failed');
             }
+            publishTrafficEvent({
+              tenantId: verified.tenantId,
+              apiKeyId: verified.apiKeyId,
+              routeId: route.routeId,
+              routeName: route.name,
+              method: req.method,
+              path: pathname,
+              statusCode: 429,
+              latencyMs: Date.now() - startedAt,
+              ip: clientIp,
+            });
             throw new AppError(
               'Rate limit exceeded. Try again later.',
               429,
@@ -217,7 +250,19 @@ export function createGatewayApp(options = {}) {
         'Proxying request',
       );
 
-      proxyRequest(req, res, route, verified.tenantId, decisionHeaders);
+      proxyRequest(req, res, route, verified.tenantId, decisionHeaders, (statusCode) => {
+        publishTrafficEvent({
+          tenantId: verified.tenantId,
+          apiKeyId: verified.apiKeyId,
+          routeId: route.routeId,
+          routeName: route.name,
+          method: req.method,
+          path: pathname,
+          statusCode,
+          latencyMs: Date.now() - startedAt,
+          ip: clientIp,
+        });
+      });
     }),
   );
 
