@@ -61,7 +61,7 @@ export default function ApiKeysPage({ tenantId }) {
       {plainKey ? (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
           <p className="text-sm font-semibold text-amber-900">
-            Ye API key sirf ek baar dikhegi — abhi copy kar lo
+            This API key is shown only once. Copy it now and store it securely.
           </p>
           <code className="mt-2 block break-all rounded-lg bg-white px-3 py-2 text-xs">
             {plainKey}
@@ -119,7 +119,7 @@ export default function ApiKeysPage({ tenantId }) {
             </tbody>
           </table>
         ) : (
-          <Empty text="Koi API key nahi hai. Upar se pehli key banao." />
+          <Empty text="No API keys yet. Create your first key above." />
         )}
       </Card>
     </div>

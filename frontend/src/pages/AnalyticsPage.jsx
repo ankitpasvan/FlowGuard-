@@ -35,7 +35,7 @@ export default function AnalyticsPage({ tenantId }) {
             ))}
           </div>
         ) : (
-          <Empty text="Abhi analytics data nahi hai. Gateway traffic ke baad hourly aggregates yahan aayenge." />
+          <Empty text="No analytics data yet. Hourly aggregates will appear after gateway traffic is processed." />
         )}
       </Card>
 

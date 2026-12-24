@@ -5,6 +5,7 @@
   "type": "module",
   "description": "FlowGuard backend services - gateway, control plane, analytics worker and sample backend",
   "scripts": {
+    "dev": "node scripts/dev-all.js",
     "dev:gateway": "nodemon src/gateway/server.js",
     "dev:control-plane": "nodemon src/control-plane/server.js",
     "dev:sample-backend": "nodemon src/sample-backend/server.js",

@@ -1,7 +1,7 @@
 import { env } from '../config/env.js';
 import { app, log } from './app.js';
 
-const port = env.SAMPLE_BACKEND_PORT;
+const port = Number(process.env.PORT) || env.SAMPLE_BACKEND_PORT;
 
 const server = app.listen(port, () => {
   log.info({ port }, 'sample-backend listening');

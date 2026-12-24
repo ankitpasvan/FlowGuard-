@@ -110,7 +110,7 @@ export default function ServicesPage({ tenantId }) {
               ))}
             </ul>
           ) : (
-            <Empty text="Koi service nahi. Pehle backend service add karo." />
+            <Empty text="No services yet. Add a backend service to get started." />
           )}
         </Card>
 
@@ -172,7 +172,7 @@ export default function ServicesPage({ tenantId }) {
               ))}
             </ul>
           ) : (
-            <Empty text="Koi route nahi hai." />
+            <Empty text="No routes configured." />
           )}
         </Card>
       </div>

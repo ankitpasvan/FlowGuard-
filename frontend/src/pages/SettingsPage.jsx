@@ -110,7 +110,7 @@ export default function SettingsPage({ tenantId, tenant }) {
               ))}
             </ul>
           ) : (
-            <Empty text="Members load nahi hue." />
+            <Empty text="Members could not be loaded." />
           )}
         </Card>
       </div>

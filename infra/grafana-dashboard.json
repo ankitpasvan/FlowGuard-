@@ -1,0 +1,40 @@
+{
+  "title": "FlowGuard",
+  "uid": "flowguard",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "HTTP requests by status class",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "sum by (service, status_class) (rate(flowguard_http_requests_total[1m]))",
+          "legendFormat": "{{service}} {{status_class}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Rate limited / blocked / circuit open",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "rate(flowguard_rate_limited_total[1m])", "legendFormat": "rate limited" },
+        { "expr": "rate(flowguard_ip_blocked_total[1m])", "legendFormat": "ip blocked" },
+        { "expr": "rate(flowguard_circuit_open_total[1m])", "legendFormat": "circuit open" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "p95 request latency",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (service, le) (rate(flowguard_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{service}} p95"
+        }
+      ]
+    }
+  ]
+}

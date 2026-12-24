@@ -7,7 +7,7 @@ await connectDB();
 await seedPlans();
 log.info('Subscription plans ready');
 
-const port = env.CONTROL_PLANE_PORT;
+const port = Number(process.env.PORT) || env.CONTROL_PLANE_PORT;
 
 const server = app.listen(port, () => {
   log.info({ port }, 'control-plane listening');

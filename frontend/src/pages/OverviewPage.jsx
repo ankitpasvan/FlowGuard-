@@ -21,9 +21,9 @@ export default function OverviewPage({ tenantId }) {
       <ErrorBox message={error} />
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-5">
         <Stat label="Total requests" value={summary?.totalRequests ?? 0} />
-        <Stat label="Errors (5xx)" value={summary?.totalErrors ?? 0} />
-        <Stat label="Rate limited" value={summary?.totalRateLimited ?? 0} />
-        <Stat label="IP blocked" value={summary?.totalBlocked ?? 0} />
+        <Stat label="Errors (5xx)" value={summary?.totalErrors ?? 0} tone="red" />
+        <Stat label="Rate limited" value={summary?.totalRateLimited ?? 0} tone="amber" hint="429 responses" />
+        <Stat label="IP blocked" value={summary?.totalBlocked ?? 0} tone="ink" hint="403 responses" />
         <Stat
           label="Avg latency"
           value={`${summary?.averageLatencyMs ?? 0} ms`}
@@ -55,7 +55,7 @@ export default function OverviewPage({ tenantId }) {
               </tbody>
             </table>
           ) : (
-            <Empty text="Abhi koi traffic nahi. Gateway se API call karo, yahan dikhega." />
+            <Empty text="No traffic recorded yet. Requests through the gateway will appear here." />
           )}
         </Card>
 
@@ -95,7 +95,7 @@ export default function OverviewPage({ tenantId }) {
               </div>
             </dl>
           ) : (
-            <Empty text="Gateway reachable nahi hai. Backend gateway chalao (port 4000)." />
+            <Empty text="Gateway is unreachable. Start the gateway service on port 4000." />
           )}
         </Card>
       </div>

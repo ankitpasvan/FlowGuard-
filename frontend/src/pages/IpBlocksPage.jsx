@@ -118,7 +118,7 @@ export default function IpBlocksPage({ tenantId }) {
               </tbody>
             </table>
           ) : (
-            <Empty text="Koi IP block nahi hai." />
+            <Empty text="No IP blocks configured." />
           )}
         </Card>
 
@@ -135,7 +135,7 @@ export default function IpBlocksPage({ tenantId }) {
               ))}
             </ul>
           ) : (
-            <Empty text="Audit entries nahi hain." />
+            <Empty text="No audit entries yet." />
           )}
         </Card>
       </div>

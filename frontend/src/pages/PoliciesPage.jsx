@@ -124,7 +124,7 @@ export default function PoliciesPage({ tenantId }) {
         </form>
         <p className="mt-3 text-xs text-slate-500">
           Precedence: API key policy &gt; route policy &gt; tenant policy &gt; plan default.
-          Adaptive limiter backend health par limit aur kam kar sakta hai.
+          The adaptive limiter may reduce the effective limit based on backend health.
         </p>
       </Card>
 
@@ -159,7 +159,7 @@ export default function PoliciesPage({ tenantId }) {
             </tbody>
           </table>
         ) : (
-          <Empty text="Koi custom policy nahi — plan default limit lag rahi hai." />
+          <Empty text="No custom policies. The plan default limit is currently applied." />
         )}
       </Card>
     </div>

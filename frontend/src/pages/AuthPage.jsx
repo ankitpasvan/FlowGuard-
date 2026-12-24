@@ -28,13 +28,13 @@ export default function AuthPage({ onAuth }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
-      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+      <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-8">
         <div className="mb-6">
-          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-lg font-bold text-white">
+          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-md bg-slate-950 text-lg font-bold text-white">
             F
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">FlowGuard</h1>
+          <h1 className="text-[22px] font-semibold text-slate-900">FlowGuard</h1>
           <p className="mt-1 text-sm text-slate-500">
             API traffic management and protection platform
           </p>

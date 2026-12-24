@@ -8,7 +8,7 @@ const refreshTimer = setInterval(() => {
 }, env.GATEWAY_SNAPSHOT_REFRESH_MS);
 refreshTimer.unref();
 
-const port = env.GATEWAY_PORT;
+const port = Number(process.env.PORT) || env.GATEWAY_PORT;
 
 const server = app.listen(port, () => {
   log.info({ port, routeCount: snapshotStore.routes.length }, 'gateway listening');
